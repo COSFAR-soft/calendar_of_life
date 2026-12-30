@@ -36,6 +36,8 @@ scripts/build.js         — сборка: проверки → тесты → e
 scripts/build-portable.cmd — то же самое двойным кликом (Windows-обёртка над build.js)
 test/*.test.js           — unit-тесты (node:test)
 build/icon.ico           — иконка приложения (генерируется `npm run icon`)
+LICENSE                  — текст лицензии MIT (включается в asar, едет вместе с приложением)
+.vscode/settings.json    — исключает dist/ из наблюдения и поиска VS Code (иначе IDE держит app.asar)
 ```
 
 ## Быстрый старт
@@ -205,14 +207,15 @@ npm.cmd run build:portable     # то же, что `npm run build`
    (формат `sha256sum`: `<хеш> *<имя файла>`, проверка — `certutil -hashfile LifeCalendar-1.0.0-portable.exe SHA256`).
 
 Флаги скрипта: `--skip-tests`, `--smoke`, `--clean` (удалить `dist/` перед сборкой), `--dir-only`
-(только распакованный `dist/win-unpacked`, без exe — быстро для проверки), `--help`.
+(только распакованный `dist/win-unpacked`, без exe — быстро для проверки), `--out <dir>` (собрать
+в другой каталог), `--help`.
 
 Результат — `dist/LifeCalendar-1.0.0-portable.exe` (один файл, x64, `asar: true`; нативный модуль
 автоматически распаковывается в `app.asar.unpacked`). Иконка берётся из `build/icon.ico`
 (генерируется скриптом `scripts/generate-icon.js` без внешних зависимостей).
 
 В asar попадает только код приложения — за это отвечает `files` в конфиге сборки
-(`main.js`, `preload.js`, `db/**/*`, `renderer/**/*`, `package.json`); каталог `build/` (buildResources)
+(`main.js`, `preload.js`, `db/**/*`, `renderer/**/*`, `package.json`, `LICENSE`); каталог `build/` (buildResources)
 туда не входит, поэтому `main.js` передаёт `icon` окну только если файл реально существует (в упакованном
 приложении иконка берётся из exe). `node_modules` с продакшн-зависимостями electron-builder добавляет сам.
 
@@ -220,8 +223,24 @@ npm.cmd run build:portable     # то же, что `npm run build`
 > electron-builder сканирует каталог проекта и может включить растущий лог в asar — смещения файлов в архиве
 > разъедутся, и приложение упадёт при запуске. Логи сборки держите вне проекта (в `%TEMP%`), а `files`-фильтр
 > в конфиге уже отсекает лишние файлы. `scripts/build.js` поэтому пишет только в консоль и в `dist/`.
+>
+> Если сборка падает с `EBUSY: resource busy or locked, unlink '...\dist\win-unpacked\resources\app.asar'`
+> (`ERROR_SHARING_VIOLATION`), значит старый `app.asar` держит другой процесс — чаще всего IDE с открытым
+> файлом из `dist/` или запущенный `LifeCalendar.exe`. Закройте его либо соберите в отдельный каталог:
+> `node scripts/build.js --out %TEMP%\lc-dist`. В `.vscode/settings.json` проекта `dist/` уже исключён
+> из наблюдения и поиска VS Code.
 
 > Если загрузка Electron/electron-builder падает с `SELF_SIGNED_CERT_IN_CHAIN` (корпоративный/антивирусный
 > TLS-перехват), задайте `NODE_EXTRA_CA_CERTS=<путь к pem с корневыми сертификатами Windows>` перед запуском сборки.
 > Повторные сборки используют кэш (`%LOCALAPPDATA%\electron\Cache`, `%LOCALAPPDATA%\electron-builder\Cache`).
+
+## Лицензия
+
+[MIT](LICENSE) © 2026 Vladimir (COSFAR-soft) — полный текст в файле [`LICENSE`](LICENSE).
+
+Условия MIT требуют, чтобы текст лицензии и уведомление об авторских правах входили в поставку, поэтому
+`LICENSE` добавлен в `build.files` и лежит внутри `app.asar` (проверка «LICENSE в архиве» есть в
+`scripts/build.js`). Лицензии сторонних компонентов electron-builder кладёт рядом с exe:
+`dist/win-unpacked/LICENSE.electron.txt` (Electron, MIT) и `LICENSES.chromium.html` (Chromium и другие
+компоненты); `better-sqlite3` распространяется по MIT.
 

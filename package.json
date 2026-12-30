@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "description": "Календарь жизни — десктопное приложение для визуализации недель жизни (каждая ячейка = одна неделя)",
   "main": "main.js",
-  "author": "LifeCalendar",
+  "author": "Vladimir (COSFAR-soft)",
   "license": "MIT",
   "private": true,
   "scripts": {
@@ -36,7 +36,8 @@
       "preload.js",
       "db/**/*",
       "renderer/**/*",
-      "package.json"
+      "package.json",
+      "LICENSE"
     ],
     "directories": {
       "output": "dist"

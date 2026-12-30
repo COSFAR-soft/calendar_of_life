@@ -21,7 +21,6 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const ROOT = path.join(__dirname, '..');
-const DIST = path.join(ROOT, 'dist');
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 
 const argv = process.argv.slice(2);
@@ -36,6 +35,24 @@ const OPTIONS = {
 };
 
 class BuildError extends Error {}
+
+/**
+ * Каталог артефактов: по умолчанию dist/ проекта. Флаг `--out <dir>` собирает в другой каталог —
+ * например, если файлы в dist/ держит открытая IDE (Windows: EBUSY/ERROR_SHARING_VIOLATION
+ * при удалении старого app.asar).
+ */
+function resolveOutDir() {
+  const index = argv.indexOf('--out');
+  if (index === -1) return path.join(ROOT, 'dist');
+  const value = argv[index + 1];
+  if (!value || value.startsWith('--')) {
+    throw new BuildError('флаг --out требует путь к каталогу: node scripts/build.js --out <dir>');
+  }
+  return path.resolve(ROOT, value);
+}
+
+const DIST = resolveOutDir();
+const isDefaultDist = path.resolve(DIST) === path.join(ROOT, 'dist');
 
 function step(title) {
   console.log(`\n=== ${title} ===`);
@@ -156,19 +173,20 @@ function runSmoke() {
 }
 
 function cleanDist() {
-  step('Очистка dist/');
+  step('Очистка каталога сборки');
   if (!fs.existsSync(DIST)) {
-    info('dist/ отсутствует — чистить нечего');
+    info('каталога сборки нет — чистить нечего');
     return;
   }
   try {
     fs.rmSync(DIST, { recursive: true, force: true });
   } catch (error) {
     throw new BuildError(
-      `не удалось удалить dist/: ${error.message} — закройте запущенный LifeCalendar и повторите`
+      `не удалось удалить ${path.relative(ROOT, DIST) || DIST}: ${error.message} — ` +
+        'закройте запущенный LifeCalendar, IDE с открытым app.asar или соберите в другой каталог (--out <dir>)'
     );
   }
-  info('каталог dist/ удалён');
+  info(`каталог ${path.relative(ROOT, DIST) || DIST} удалён`);
 }
 
 function runBuilder() {
@@ -178,6 +196,7 @@ function runBuilder() {
 
   // В конфиге (package.json → build) уже заданы asar, files-whitelist, icon, artifactName и npmRebuild: false.
   const args = OPTIONS.dirOnly ? ['--dir', '--win', '--x64'] : ['--win', 'portable', '--x64'];
+  if (!isDefaultDist) args.push(`-c.directories.output=${DIST}`);
 
   // На Windows .cmd-обёртку можно запустить только через shell.
   const launched = run(bin, args, { shell: process.platform === 'win32' });
@@ -230,6 +249,7 @@ function verifyAsar() {
 
   const checks = [
     ['main.js, preload.js и package.json в архиве', has('/main.js') && has('/preload.js') && has('/package.json')],
+    ['LICENSE в архиве (текст лицензии едет вместе с приложением)', has('/LICENSE')],
     ['renderer/index.html и renderer/app.js в архиве', has('/renderer/index.html') && has('/renderer/app.js')],
     [
       'better-sqlite3: пребилд win32-x64 в архиве или app.asar.unpacked',
@@ -312,6 +332,7 @@ function printHelp() {
   node scripts/build.js --smoke        дополнительно E2E-прогон в Electron (scripts/smoke-test.js)
   node scripts/build.js --clean        удалить dist/ перед сборкой
   node scripts/build.js --dir-only     только распакованный dist/win-unpacked (без portable exe)
+  node scripts/build.js --out <dir>    собрать в другой каталог (если dist/ занят, например открытой IDE)
   node scripts/build.js --help         эта справка
 
 Результат: dist/${portableArtifactName()} + dist/SHA256SUMS.txt`);
@@ -325,6 +346,7 @@ function main() {
 
   const startedAt = Date.now();
   console.log(`Сборка ${pkg.productName} ${pkg.version}: ${OPTIONS.dirOnly ? 'win-unpacked' : 'portable exe, x64'}`);
+  if (!isDefaultDist) info(`каталог артефактов: ${DIST}`);
 
   checkEnvironment();
   if (OPTIONS.clean) cleanDist();
