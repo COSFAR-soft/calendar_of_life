@@ -214,8 +214,26 @@ function createMenu() {
 // Окно
 // ---------------------------------------------------------------------------
 
+/**
+ * Путь к иконке окна. В dev-режиме это build/icon.ico. В упакованном приложении
+ * каталог build/ (buildResources) в asar не попадает — иконка берётся из exe,
+ * поэтому при отсутствии файла параметр icon просто не передаётся
+ * (несуществующий путь роняет создание окна).
+ */
+function resolveIconPath() {
+  const candidates = [path.join(__dirname, 'build', 'icon.ico'), path.join(__dirname, 'build', 'icon.png')];
+  for (const candidate of candidates) {
+    try {
+      if (fs.existsSync(candidate)) return candidate;
+    } catch (error) {
+      /* ошибки чтения внутри asar игнорируем */
+    }
+  }
+  return null;
+}
+
 function createWindow() {
-  mainWindow = new BrowserWindow({
+  const windowOptions = {
     width: 1200,
     height: 800,
     minWidth: 800,
@@ -223,7 +241,6 @@ function createWindow() {
     show: false,
     title: 'Календарь жизни',
     backgroundColor: '#f4f6f9',
-    icon: path.join(__dirname, 'build', 'icon.ico'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -231,7 +248,12 @@ function createWindow() {
       sandbox: true,
       spellcheck: false
     }
-  });
+  };
+
+  const iconPath = resolveIconPath();
+  if (iconPath) windowOptions.icon = iconPath;
+
+  mainWindow = new BrowserWindow(windowOptions);
 
   mainWindow.once('ready-to-show', () => mainWindow.show());
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));

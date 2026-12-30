@@ -159,6 +159,10 @@ SQL из renderer проверяется в `db/database.js`: одно выра�
 `npm run rebuild` (`electron-rebuild`) остаётся доступным вручную — например, если вы откатитесь
 на `better-sqlite3` 12.x (там потребуются Visual Studio Build Tools и пересборка под ABI Electron).
 
+По той же причине в конфиге `electron-builder` стоит `"npmRebuild": false`: иначе он сам запускает
+`@electron/rebuild` для нативных зависимостей и пытается собрать better-sqlite3 через node-gyp
+(падает на машинах без Visual Studio, хотя готовый N-API-пребилд уже лежит в пакете).
+
 ## Тесты
 
 - `npm test` — unit-тесты на встроенном `node:test`:
@@ -179,4 +183,14 @@ npm run build:portable
 Результат — `dist/LifeCalendar-1.0.0-portable.exe` (один файл, x64, `asar: true`; нативный модуль
 автоматически распаковывается в `app.asar.unpacked`). Иконка берётся из `build/icon.ico`
 (генерируется скриптом `scripts/generate-icon.js` без внешних зависимостей).
+
+В asar попадает только код приложения — за это отвечает `files` в конфиге сборки
+(`main.js`, `preload.js`, `db/**/*`, `renderer/**/*`, `package.json`); каталог `build/` (buildResources)
+туда не входит, поэтому `main.js` передаёт `icon` окну только если файл реально существует (в упакованном
+приложении иконка берётся из exe). `node_modules` с продакшн-зависимостями electron-builder добавляет сам.
+
+> Не направляйте вывод сборки в файл внутри каталога проекта (например, `npm run build:portable > build.log`):
+> electron-builder сканирует каталог проекта и может включить растущий лог в asar — смещения файлов в архиве
+> разъедутся, и приложение упадёт при запуске. Логи сборки держите вне проекта (в `%TEMP%`), а `files`-фильтр
+> в конфиге уже отсекает лишние файлы.
 

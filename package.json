@@ -11,7 +11,7 @@
     "start": "electron .",
     "rebuild": "electron-rebuild",
     "postinstall": "node scripts/postinstall.js",
-    "test": "node --test",
+    "test": "node --test \"test/*.test.js\"",
     "smoke": "electron scripts/smoke-test.js",
     "icon": "node scripts/generate-icon.js",
     "build": "electron-builder",
@@ -28,6 +28,14 @@
   "build": {
     "appId": "com.example.lifecalendar",
     "asar": true,
+    "npmRebuild": false,
+    "files": [
+      "main.js",
+      "preload.js",
+      "db/**/*",
+      "renderer/**/*",
+      "package.json"
+    ],
     "directories": {
       "output": "dist"
     },
