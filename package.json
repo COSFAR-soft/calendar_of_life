@@ -14,8 +14,10 @@
     "test": "node --test \"test/*.test.js\"",
     "smoke": "electron scripts/smoke-test.js",
     "icon": "node scripts/generate-icon.js",
-    "build": "electron-builder",
-    "build:portable": "electron-builder --win portable --x64"
+    "build": "node scripts/build.js",
+    "build:portable": "node scripts/build.js",
+    "build:dir": "node scripts/build.js --dir-only",
+    "build:raw": "electron-builder --win portable --x64"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0"

@@ -32,6 +32,8 @@ renderer/importer.js     — экспорт/импорт JSON (нормализ�
 scripts/generate-icon.js — генератор build/icon.ico + build/icon.png без зависимостей
 scripts/postinstall.js   — «умный» postinstall (см. «Нативные модули»)
 scripts/smoke-test.js    — E2E-прогон в реальном Electron
+scripts/build.js         — сборка: проверки → тесты → electron-builder → контроль asar → SHA-256
+scripts/build-portable.cmd — то же самое двойным кликом (Windows-обёртка над build.js)
 test/*.test.js           — unit-тесты (node:test)
 build/icon.ico           — иконка приложения (генерируется `npm run icon`)
 ```
@@ -43,7 +45,10 @@ npm install              # зависимости + postinstall
 npm start                # запуск приложения (electron .)
 npm test                 # unit-тесты: weeks / importer / database
 npm run smoke            # E2E-прогон в Electron (БД во временном каталоге)
-npm run build:portable   # сборка dist/LifeCalendar-1.0.0-portable.exe
+npm run build            # проверки → тесты → portable exe → контроль asar → SHA-256
+npm run build:portable   # то же самое (алиас)
+npm run build:dir        # только распакованный dist/win-unpacked (быстро, без exe)
+npm run build:raw        # «сырой» electron-builder без проверок
 npm run icon             # перегенерировать build/icon.ico и build/icon.png
 npm run rebuild          # electron-rebuild вручную (если нативный модуль требует пересборки)
 ```
@@ -177,8 +182,30 @@ SQL из renderer проверяется в `db/database.js`: одно выра�
 ## Сборка portable exe
 
 ```powershell
-npm run build:portable
+npm.cmd run build:portable     # то же, что `npm run build`
 ```
+
+или двойным кликом по `scripts\build-portable.cmd` (Windows-обёртка: ставит кодовую страницу UTF-8,
+поднимается в корень проекта, запускает `node scripts\build.js` и ждёт нажатия клавиши; при заданной
+переменной окружения `CI` не ждёт).
+
+Что делает `scripts/build.js`:
+
+1. **Проверки окружения** — установлены ли `electron` / `electron-builder`, есть ли `build/icon.ico`
+   (если нет — генерирует через `scripts/generate-icon.js`), есть ли N-API-пребилд
+   `node_modules/better-sqlite3/prebuilds/win32-x64.node` (без него portable-сборка не стартует).
+2. **Unit-тесты** — `node --test test/*.test.js` (отключается флагом `--skip-tests`; E2E добавляет `--smoke`).
+3. **electron-builder** — `--win portable --x64` (или `--dir`, если передан `--dir-only`).
+4. **Контроль результата** — читает `dist/win-unpacked/resources/app.asar` через `@electron/asar` и сверяет:
+   `main.js`, `preload.js`, `package.json` и `renderer/*` на месте; `better-sqlite3` с пребилдом лежит
+   в архиве или в `app.asar.unpacked`; в архиве нет посторонних `*.log` / `*.txt`; содержимое
+   `main.js`, `preload.js`, `db/database.js`, `renderer/index.html`, `renderer/app.js` **побайтово совпадает**
+   с исходниками (защита от «сдвига смещений» в asar — именно это ломало запуск раньше).
+5. **Итог** — размер `dist/LifeCalendar-1.0.0-portable.exe`, SHA-256 и файл `dist/SHA256SUMS.txt`
+   (формат `sha256sum`: `<хеш> *<имя файла>`, проверка — `certutil -hashfile LifeCalendar-1.0.0-portable.exe SHA256`).
+
+Флаги скрипта: `--skip-tests`, `--smoke`, `--clean` (удалить `dist/` перед сборкой), `--dir-only`
+(только распакованный `dist/win-unpacked`, без exe — быстро для проверки), `--help`.
 
 Результат — `dist/LifeCalendar-1.0.0-portable.exe` (один файл, x64, `asar: true`; нативный модуль
 автоматически распаковывается в `app.asar.unpacked`). Иконка берётся из `build/icon.ico`
@@ -192,5 +219,9 @@ npm run build:portable
 > Не направляйте вывод сборки в файл внутри каталога проекта (например, `npm run build:portable > build.log`):
 > electron-builder сканирует каталог проекта и может включить растущий лог в asar — смещения файлов в архиве
 > разъедутся, и приложение упадёт при запуске. Логи сборки держите вне проекта (в `%TEMP%`), а `files`-фильтр
-> в конфиге уже отсекает лишние файлы.
+> в конфиге уже отсекает лишние файлы. `scripts/build.js` поэтому пишет только в консоль и в `dist/`.
+
+> Если загрузка Electron/electron-builder падает с `SELF_SIGNED_CERT_IN_CHAIN` (корпоративный/антивирусный
+> TLS-перехват), задайте `NODE_EXTRA_CA_CERTS=<путь к pem с корневыми сертификатами Windows>` перед запуском сборки.
+> Повторные сборки используют кэш (`%LOCALAPPDATA%\electron\Cache`, `%LOCALAPPDATA%\electron-builder\Cache`).
 
