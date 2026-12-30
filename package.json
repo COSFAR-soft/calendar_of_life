@@ -1,0 +1,48 @@
+{
+  "name": "life-calendar-electron",
+  "productName": "LifeCalendar",
+  "version": "1.0.0",
+  "description": "Календарь жизни — десктопное приложение для визуализации недель жизни (каждая ячейка = одна неделя)",
+  "main": "main.js",
+  "author": "LifeCalendar",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "rebuild": "electron-rebuild",
+    "postinstall": "node scripts/postinstall.js",
+    "test": "node --test",
+    "smoke": "electron scripts/smoke-test.js",
+    "icon": "node scripts/generate-icon.js",
+    "build": "electron-builder",
+    "build:portable": "electron-builder --win portable --x64"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0"
+  },
+  "devDependencies": {
+    "@electron/rebuild": "^4.2.1",
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.example.lifecalendar",
+    "asar": true,
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "portable": {
+      "artifactName": "${productName}-${version}-portable.exe",
+      "unicode": true
+    }
+  }
+}

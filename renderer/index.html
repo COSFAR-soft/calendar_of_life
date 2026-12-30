@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;" />
+  <title>Календарь жизни</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">▦</span>
+      <span>Календарь жизни</span>
+    </div>
+    <div class="stats" id="statsText" aria-live="polite"></div>
+    <div class="topbar-actions">
+      <div class="zoom" role="group" aria-label="Масштаб сетки">
+        <button type="button" class="btn icon-btn" id="btnZoomOut" title="Уменьшить ячейки">−</button>
+        <span class="zoom-label" id="zoomLabel">16 px</span>
+        <button type="button" class="btn icon-btn" id="btnZoomIn" title="Увеличить ячейки">+</button>
+      </div>
+      <button type="button" class="btn ghost" id="btnLegend" aria-pressed="true" title="Показать/скрыть легенду">Легенда</button>
+      <button type="button" class="btn ghost" id="btnExport" title="Экспорт данных в JSON (Ctrl+E)">Экспорт</button>
+      <button type="button" class="btn ghost" id="btnImport" title="Импорт данных из JSON (Ctrl+I)">Импорт</button>
+      <button type="button" class="btn primary" id="btnSettings" title="Дата рождения и горизонт планирования">Настройки</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="grid-panel" aria-label="Сетка недель жизни">
+      <div class="grid-placeholder" id="gridPlaceholder" hidden>
+        <div class="placeholder-card">
+          <h1>Календарь жизни</h1>
+          <p>Каждая ячейка — одна неделя вашей жизни.<br />Укажите дату рождения, чтобы построить календарь.</p>
+        </div>
+      </div>
+      <div class="grid-scroll" id="gridScroll">
+        <div class="grid" id="grid" role="grid" aria-label="Недели жизни"></div>
+      </div>
+    </section>
+
+    <aside class="week-panel" id="weekPanel" aria-hidden="true" aria-label="Детали недели">
+      <div class="week-panel-inner">
+        <header class="wp-header">
+          <div>
+            <h2 id="wpTitle">Неделя</h2>
+            <div class="wp-sub" id="wpSub"></div>
+          </div>
+          <button type="button" class="btn icon-btn" id="wpClose" title="Закрыть (Esc)" aria-label="Закрыть панель">×</button>
+        </header>
+        <div class="wp-body">
+          <div class="wp-range" id="wpRange"></div>
+          <div class="wp-age" id="wpAge"></div>
+
+          <section class="wp-section">
+            <div class="wp-section-head">
+              <h3>События</h3>
+              <button type="button" class="btn small primary" id="btnAddEvent">+ Событие</button>
+            </div>
+            <ul class="item-list" id="wpEvents"></ul>
+            <p class="empty-note" id="wpEventsEmpty" hidden>На этой неделе событий нет.</p>
+          </section>
+
+          <section class="wp-section">
+            <div class="wp-section-head">
+              <h3>Периоды</h3>
+              <button type="button" class="btn small primary" id="btnAddPeriod">+ Период</button>
+            </div>
+            <ul class="item-list" id="wpPeriods"></ul>
+            <p class="empty-note" id="wpPeriodsEmpty" hidden>На этой неделе периодов нет.</p>
+          </section>
+
+          <p class="wp-hint">Клик по другой ячейке — показать её детали. Повторный клик по этой же ячейке или Esc — закрыть панель.</p>
+        </div>
+      </div>
+    </aside>
+
+    <aside class="legend" id="legendPanel" aria-label="Легенда">
+      <h2 class="legend-title">Легенда</h2>
+      <div class="legend-group">
+        <div class="legend-row"><span class="legend-swatch past"></span><span>Прожитые недели</span></div>
+        <div class="legend-row"><span class="legend-swatch current"></span><span>Текущая неделя</span></div>
+        <div class="legend-row"><span class="legend-swatch future"></span><span>Будущие недели</span></div>
+        <div class="legend-row"><span class="legend-swatch event"></span><span>События — точки в углу ячейки</span></div>
+      </div>
+      <h2 class="legend-title">Периоды</h2>
+      <ul class="legend-periods" id="legendPeriods"></ul>
+      <p class="empty-note" id="legendPeriodsEmpty">Периодов пока нет. Откройте неделю и нажмите «+ Период».</p>
+      <div class="legend-tip">
+        <p><strong>52 колонки</strong> — 52 недели в году, строка — год жизни. Числа слева — возраст.</p>
+        <p>Если периоды накладываются, показывается тот, что начался позже.</p>
+      </div>
+    </aside>
+  </main>
+
+  <div class="tooltip" id="tooltip" role="tooltip" aria-hidden="true"></div>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <!-- Первый запуск: ввод даты рождения -->
+  <dialog class="modal" id="dialogFirstRun" aria-labelledby="frHeading">
+    <form id="firstRunForm" novalidate>
+      <div class="modal-header">
+        <h2 id="frHeading">Добро пожаловать!</h2>
+        <p class="modal-sub">Укажите дату рождения — приложение построит сетку из 52 недель в год на весь горизонт жизни.</p>
+      </div>
+      <div class="modal-body">
+        <label class="field">
+          <span class="field-label">Дата рождения</span>
+          <input class="input" type="date" id="frBirthDate" min="1900-01-01" required />
+        </label>
+        <label class="field">
+          <span class="field-label">Горизонт планирования, лет</span>
+          <input class="input" type="number" id="frHorizon" value="80" min="1" max="120" step="1" required />
+          <span class="hint">Сколько лет жизни показать на сетке (по умолчанию 80, максимум 120).</span>
+        </label>
+        <p class="form-error" id="frError" role="alert"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="submit" class="btn primary" id="frSubmit">Построить календарь</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Настройки -->
+  <dialog class="modal" id="dialogSettings" aria-labelledby="stHeading">
+    <form id="settingsForm" novalidate>
+      <div class="modal-header">
+        <h2 id="stHeading">Настройки</h2>
+      </div>
+      <div class="modal-body">
+        <label class="field">
+          <span class="field-label">Дата рождения</span>
+          <input class="input" type="date" id="stBirthDate" min="1900-01-01" required />
+        </label>
+        <label class="field">
+          <span class="field-label">Горизонт планирования, лет</span>
+          <input class="input" type="number" id="stHorizon" min="1" max="120" step="1" required />
+        </label>
+        <p class="hint">При смене даты рождения сетка пересчитывается: события и периоды привязаны к датам и остаются на месте.</p>
+        <p class="form-error" id="stError" role="alert"></p>
+        <div class="info-box">
+          <div class="info-row"><span class="info-label">База данных</span><span class="info-value" id="stDbPath">—</span></div>
+          <div class="info-row"><span class="info-label">Версия</span><span class="info-value" id="stVersion">—</span></div>
+          <button type="button" class="btn small ghost" id="btnOpenDataDir">Открыть папку с данными</button>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn ghost" id="stCancel">Отмена</button>
+        <button type="submit" class="btn primary">Сохранить</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Событие -->
+  <dialog class="modal" id="dialogEvent" aria-labelledby="evHeading">
+    <form id="eventForm" novalidate>
+      <div class="modal-header">
+        <h2 id="evHeading">Новое событие</h2>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="evId" />
+        <label class="field">
+          <span class="field-label">Название</span>
+          <input class="input" type="text" id="evTitleInput" maxlength="200" placeholder="Например: окончание университета" required />
+        </label>
+        <label class="field">
+          <span class="field-label">Дата</span>
+          <input class="input" type="date" id="evDate" required />
+        </label>
+        <div class="field">
+          <span class="field-label">Цвет</span>
+          <div class="color-row">
+            <div class="swatches" id="evSwatches" role="group" aria-label="Палитра цветов"></div>
+            <div class="color-custom">
+              <input type="color" id="evColor" value="#3498db" aria-label="Произвольный цвет" />
+              <input class="input hex-input" type="text" id="evColorHex" value="#3498db" maxlength="7" spellcheck="false" aria-label="HEX-цвет" />
+            </div>
+          </div>
+        </div>
+        <label class="field">
+          <span class="field-label">Иконка (необязательно)</span>
+          <input class="input" type="text" id="evIcon" maxlength="8" placeholder="Эмодзи, например 🎓" />
+          <span class="emoji-quick" id="evEmojiQuick" role="group" aria-label="Быстрый выбор эмодзи"></span>
+        </label>
+        <p class="hint hint-warn" id="evHint" hidden></p>
+        <p class="form-error" id="evError" role="alert"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn ghost" data-close-dialog="dialogEvent">Отмена</button>
+        <button type="submit" class="btn primary" id="evSubmit">Сохранить</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Период -->
+  <dialog class="modal" id="dialogPeriod" aria-labelledby="peHeading">
+    <form id="periodForm" novalidate>
+      <div class="modal-header">
+        <h2 id="peHeading">Новый период</h2>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="peId" />
+        <label class="field">
+          <span class="field-label">Название</span>
+          <input class="input" type="text" id="peTitleInput" maxlength="200" placeholder="Например: учёба в университете" required />
+        </label>
+        <div class="field-row">
+          <label class="field">
+            <span class="field-label">Начало</span>
+            <input class="input" type="date" id="peStart" required />
+          </label>
+          <label class="field">
+            <span class="field-label">Окончание</span>
+            <input class="input" type="date" id="peEnd" required />
+          </label>
+        </div>
+        <div class="field">
+          <span class="field-label">Цвет</span>
+          <div class="color-row">
+            <div class="swatches" id="peSwatches" role="group" aria-label="Палитра цветов"></div>
+            <div class="color-custom">
+              <input type="color" id="peColor" value="#e74c3c" aria-label="Произвольный цвет" />
+              <input class="input hex-input" type="text" id="peColorHex" value="#e74c3c" maxlength="7" spellcheck="false" aria-label="HEX-цвет" />
+            </div>
+          </div>
+        </div>
+        <p class="hint hint-warn" id="peHint" hidden></p>
+        <p class="form-error" id="peError" role="alert"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn ghost" data-close-dialog="dialogPeriod">Отмена</button>
+        <button type="submit" class="btn primary" id="peSubmit">Сохранить</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Подтверждение -->
+  <dialog class="modal modal-sm" id="dialogConfirm" aria-labelledby="cfHeading">
+    <div class="modal-header">
+      <h2 id="cfHeading">Подтверждение</h2>
+    </div>
+    <div class="modal-body">
+      <p class="confirm-text" id="cfText"></p>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn ghost" id="cfCancel">Отмена</button>
+      <button type="button" class="btn danger" id="cfOk">Удалить</button>
+    </div>
+  </dialog>
+
+  <script src="weeks.js"></script>
+  <script src="importer.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
